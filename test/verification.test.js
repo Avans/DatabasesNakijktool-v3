@@ -10,7 +10,11 @@ const V3 = path.join(__dirname, '..');
 const state = {
   assignments: [
     { ID: 1, query: 'SELECT naam FROM student', connectionID: 1, resultsHTML: '<table></table>',
-      meta_tag: '1.1', title: 'Opdracht 1.1', description: 'Alle namen' }
+      meta_tag: '1.1', title: 'Opdracht 1.1', description: 'Alle namen' },
+    { ID: 2, query: 'SELECT naam FROM student ORDER BY naam', connectionID: 1, resultsHTML: '',
+      meta_tag: '1.2', title: 'Opdracht 1.2', description: 'Namen gesorteerd' },
+    { ID: 3, query: 'SELECT naam FROM student WHERE id IN (SELECT id FROM student ORDER BY id) ', connectionID: 1,
+      resultsHTML: '', meta_tag: '1.3', title: 'Opdracht 1.3', description: 'ORDER BY alleen in subquery' }
   ],
   connections: [{ ID: 1, schema: 'fun4all' }],
   regexes: [],
@@ -82,10 +86,10 @@ function check(name, actual, expected) {
   ok ? passed++ : failed++;
 }
 
-async function submit(query, user = 'u1') {
+async function submit(query, user = 'u1', assignmentId = 1) {
   state.submissions = state.submissions.filter(s => s.userName !== user);
-  await service.saveSubmission(1, user, query);
-  return service.verifySubmission(1, user);
+  await service.saveSubmission(assignmentId, user, query);
+  return service.verifySubmission(assignmentId, user);
 }
 
 async function run() {
@@ -162,6 +166,29 @@ async function run() {
   r = await submit('SELECT naam FROM student');
   check('invalid regex is skipped, not fatal', r.statusId, 1);
   state.regexes = [];
+
+  console.log('\nRow order:');
+  // TiDB does not return rows in primary-key order the way MySQL did, so
+  // without ORDER BY in the reference query the order carries no meaning.
+  state.studentResults['SELECT naam FROM student AS s'] = [{ naam: 'Bob' }, { naam: 'Ann' }];
+  r = await submit('SELECT naam FROM student AS s');
+  check('no ORDER BY in reference: same rows, other order -> approved', r.statusId, 1);
+
+  state.studentResults['SELECT naam FROM student AS dup'] = [{ naam: 'Ann' }, { naam: 'Ann' }];
+  r = await submit('SELECT naam FROM student AS dup');
+  check('no ORDER BY: duplicates still counted -> incorrect', r.statusId, 3);
+  check('  message names the column', /column 'naam' is different/.test(r.message), true);
+
+  state.studentResults['SELECT naam FROM student ORDER BY naam'] = CORRECT;
+  state.studentResults['SELECT naam FROM student ORDER BY naam DESC'] = [{ naam: 'Bob' }, { naam: 'Ann' }];
+  r = await submit('SELECT naam FROM student ORDER BY naam DESC', 'u1', 2);
+  check('ORDER BY in reference: other order -> incorrect', r.statusId, 3);
+  r = await submit('SELECT naam FROM student ORDER BY naam', 'u1', 2);
+  check('ORDER BY in reference: same order -> approved', r.statusId, 1);
+
+  state.studentResults['SELECT naam FROM student WHERE id IN (SELECT id FROM student ORDER BY id)'] = CORRECT;
+  r = await submit('SELECT naam FROM student AS s', 'u1', 3);
+  check('ORDER BY only inside a subquery does not fix the order -> approved', r.statusId, 1);
 
   console.log('\nToken handout:');
   r = await submit('SELECT naam FROM student');

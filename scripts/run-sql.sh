@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Run a single SQL file (or an inline statement) against the Aiven service using
+# Run a single SQL file (or an inline statement) against the TiDB cluster using
 # the credentials from .env.
 #
 #   ./scripts/run-sql.sh sql/02-student-user.sql
@@ -24,21 +24,8 @@ else
   exit 1
 fi
 
-CA_FILE=""
-SSL_ARGS=(--ssl-mode=REQUIRED)
-
-if [ -n "${DB_SSL_CA:-}" ]; then
-  CA_FILE="$(mktemp)"
-  printf '%b\n' "$DB_SSL_CA" > "$CA_FILE"
-  SSL_ARGS=(--ssl-mode=VERIFY_CA "--ssl-ca=$CA_FILE")
-elif [ -f "$V3_DIR/ca.pem" ]; then
-  SSL_ARGS=(--ssl-mode=VERIFY_CA "--ssl-ca=$V3_DIR/ca.pem")
-fi
-
-cleanup() {
-  if [ -n "$CA_FILE" ]; then rm -f "$CA_FILE"; fi
-}
-trap cleanup EXIT
+# shellcheck source=scripts/ssl-args.sh
+source "$SCRIPT_DIR/ssl-args.sh"
 
 # SQL files may carry ${VAR} placeholders, filled from .env at run time. That
 # keeps secrets - the student account password above all - out of the tracked

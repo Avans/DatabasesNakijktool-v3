@@ -1,12 +1,11 @@
-// Keep-alive for the Aiven free-tier database.
+// Scheduled end-to-end check of the database (see `crons` in vercel.json).
 //
-// Aiven powers off free services that see no continuative activity, which would
-// otherwise need a manual power-on in the console. Two scheduled hits a day
-// (see the `crons` block in vercel.json) keep the service counted as active,
-// including during holidays when no student touches the tool.
-//
-// Real queries against both the app schema and a practice schema are used
-// rather than a bare connect, so the activity is unambiguous.
+// TiDB Cloud Starter scales to zero when idle and wakes on the next connection,
+// so this is not needed to keep the cluster alive. It runs real queries against
+// both the app schema and a practice schema - the latter with the restricted
+// student account - so broken credentials or a cluster over its free quota show
+// up as a failed run in the Vercel cron log, also during holidays when no
+// student touches the tool.
 
 const db = require('../../lib/db');
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Load the v2 dumps into the Aiven MySQL service.
+# Load the v2 dumps into the TiDB Cloud cluster.
 #
 # Reads the connection details from .env. Run once when setting up, and again
 # whenever you want to reset the practice databases to their original state.
@@ -77,27 +77,8 @@ if ! command -v mysql >/dev/null 2>&1; then
   exit 1
 fi
 
-# Aiven requires TLS. Verify the chain when the CA certificate is available.
-CA_FILE=""
-SSL_ARGS=(--ssl-mode=REQUIRED)
-
-if [ -n "${DB_SSL_CA:-}" ]; then
-  CA_FILE="$(mktemp)"
-  # The env var may hold literal \n instead of real newlines.
-  printf '%b\n' "$DB_SSL_CA" > "$CA_FILE"
-  SSL_ARGS=(--ssl-mode=VERIFY_CA "--ssl-ca=$CA_FILE")
-elif [ -f "$V3_DIR/ca.pem" ]; then
-  CA_FILE="$V3_DIR/ca.pem"
-  SSL_ARGS=(--ssl-mode=VERIFY_CA "--ssl-ca=$CA_FILE")
-fi
-
-cleanup() {
-  # Only remove the certificate when this script created it.
-  if [ -n "$CA_FILE" ] && [ "$CA_FILE" != "$V3_DIR/ca.pem" ]; then
-    rm -f "$CA_FILE"
-  fi
-}
-trap cleanup EXIT
+# shellcheck source=scripts/ssl-args.sh
+source "$SCRIPT_DIR/ssl-args.sh"
 
 run_mysql() {
   mysql \
@@ -110,9 +91,9 @@ run_mysql() {
     "$@"
 }
 
-# The v2 dumps come from a MySQL 5.7 server and carry DEFINER clauses pointing at
-# accounts that do not exist on Aiven. Setting another DEFINER needs SUPER, which
-# a managed service does not hand out, so strip them.
+# The v2 dumps come from a MySQL 5.7 server. tidb-compat.sed strips their
+# DEFINER clauses and moves the latin1/utf8 tables to a case-insensitive utf8mb4
+# collation that TiDB supports; see that file for why.
 load_dump() {
   local file="$1"
   local name
@@ -124,28 +105,24 @@ load_dump() {
   fi
 
   printf '  LOAD  %-45s' "$name"
-  sed -E \
-    -e 's/DEFINER=`[^`]*`@`[^`]*`//g' \
-    -e 's/SQL SECURITY DEFINER/SQL SECURITY INVOKER/g' \
-    "$file" | run_mysql
+  sed -E -f "$SCRIPT_DIR/tidb-compat.sed" "$file" | run_mysql
   echo "ok"
 }
 
 echo "Connecting to $DB_HOST:$DB_PORT as $DB_USER"
 if ! run_mysql -e "SELECT VERSION()" >/dev/null 2>&1; then
   echo "ERROR: could not connect. Check the credentials in .env, and make sure the" >&2
-  echo "       Aiven service is running (a powered-off service must be started once" >&2
-  echo "       from the Aiven console)." >&2
+  echo "       TiDB Cloud cluster exists and is not over its free quota." >&2
   exit 1
 fi
 echo "Connection ok: $(run_mysql -N -B -e 'SELECT VERSION()')"
 echo
 
 echo "Creating databases..."
-# Aiven's avnadmin can normally create databases. If this is refused, create the
-# eight databases listed below in the Aiven console (Databases tab) and re-run.
+# The cluster's root user can create databases. If this is refused, create the
+# eight databases listed below in the TiDB Cloud SQL editor and re-run.
 if ! run_mysql < "$DUMP_DIR/001_databases_create.sql" 2>/dev/null; then
-  # The databases may already exist (created by hand in the Aiven console). Only
+  # The databases may already exist (created by hand in the TiDB Cloud SQL editor). Only
   # treat this as fatal when they are actually missing.
   missing=""
   for db in databaas fun4all muziekscholen outerspace studentactiviteiten muziekstukken ruimtereis employees; do
@@ -158,7 +135,7 @@ if ! run_mysql < "$DUMP_DIR/001_databases_create.sql" 2>/dev/null; then
     echo
   else
     echo "  WARNING: CREATE DATABASE was refused." >&2
-    echo "  Create these databases in the Aiven console, then run this script again:" >&2
+    echo "  Create these databases in the TiDB Cloud SQL editor, then run this script again:" >&2
     echo "   $missing" >&2
     exit 1
   fi
@@ -197,7 +174,7 @@ for schema in fun4all muziekscholen outerspace studentactiviteiten muziekstukken
 done
 
 echo
-echo "Correcting the v2 reference queries for a case-sensitive server..."
+echo "Correcting the v2 reference queries..."
 load_dump "$SQL_DIR/03-assignment-query-fixes.sql"
 
 echo
@@ -213,7 +190,7 @@ echo
 echo "Done."
 echo
 echo "Next steps:"
-echo "  1. Set a password in sql/02-student-user.sql and load it:"
+echo "  1. Create the restricted student account (STUDENT_DB_* in .env):"
 echo "       ./scripts/run-sql.sh sql/02-student-user.sql"
 echo "  2. Check the reference queries:"
 echo "       node scripts/verify-assignments.js"

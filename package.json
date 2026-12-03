@@ -1,7 +1,7 @@
 {
   "name": "databases-nakijktool-v3",
   "version": "3.0.0",
-  "description": "Nakijktool voor SQL-opdrachten: Vercel serverless API op een Aiven MySQL database",
+  "description": "Nakijktool voor SQL-opdrachten: Vercel serverless API op een TiDB Cloud (MySQL-compatibele) database",
   "private": true,
   "scripts": {
     "dev": "vercel dev",
@@ -14,7 +14,7 @@
     "mysql2": "^3.11.0"
   },
   "devDependencies": {
-    "vercel": "^37.0.0"
+    "vercel": "^68.4.0"
   },
   "author": "",
   "license": "ISC"

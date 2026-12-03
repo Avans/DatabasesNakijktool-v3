@@ -7,7 +7,7 @@
 // neither: it loads the same handlers from api/ and gives them the few extras
 // Vercel adds to req/res (req.query, req.body, res.status().json()), then
 // applies the rewrites from vercel.json. Handy for testing against the real
-// Aiven database before anything is deployed.
+// database before anything is deployed.
 
 const http = require('http');
 const fs = require('fs');

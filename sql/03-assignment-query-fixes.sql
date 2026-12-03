@@ -1,14 +1,13 @@
 -- Corrections to the v2 reference queries in `databaas.assignments`.
 --
--- Aiven runs MySQL on Linux with lower_case_table_names=0, so table names,
--- schema names and table aliases are case-sensitive. v2's server was not, and a
--- number of reference queries carry mixed-case identifiers (`Componist`,
--- `Stuk`, `Niveau`, `Reis`, `Bezoek`, `Ruimtereis`, alias `B`) that no longer
--- resolve. One query also holds a soft hyphen (U+00AD) instead of a real hyphen
--- in a date literal, a copy-paste artefact that MySQL rejects as a DATETIME.
---
--- lower_case_table_names is fixed when the server is initialised and cannot be
--- changed on a managed service, so the queries are corrected instead.
+-- A number of reference queries carry mixed-case identifiers (`Componist`,
+-- `Stuk`, `Niveau`, `Reis`, `Bezoek`, `Ruimtereis`, alias `B`). They broke on
+-- the Aiven MySQL server v3 first ran on, where table names were
+-- case-sensitive (lower_case_table_names=0). TiDB compares table names
+-- case-insensitively, like v2 did, but the lowercase spelling works on every
+-- server, so the corrections stay. One query also holds a soft hyphen (U+00AD)
+-- instead of a real hyphen in a date literal, a copy-paste artefact that is
+-- rejected as a DATETIME on any server.
 --
 -- Run after loading the dumps; load-database.sh does this automatically. Safe to
 -- run more than once.
